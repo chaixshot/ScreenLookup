@@ -258,34 +258,38 @@ namespace ScreenLookup.src.utils
                 {
                     if (inputService.IsActionJustPressed(inputService.GripLeftHandle) || inputService.IsActionJustPressed(inputService.GripRightHandle))
                     {
-                        bool inRage = inputService.TryGetHandPositions(App.setting.ActivationRadius, out leftCoords, out rightCoords);
-                        if (inRage)
+                        bool inRange = inputService.TryGetHandPositions(App.setting.ActivationRadius, out leftCoords, out rightCoords);
+                        if (inRange)
                         {
-                            Task.Run(async () =>
+                            bool isCorrectPose = inputService.IsControllersOrientationValidForFraming();
+                            if (isCorrectPose)
                             {
-                                long startTimestamp = Stopwatch.GetTimestamp();
-                                float strength = 0.01f;
-
-                                while (leftHeld && rightHeld && inRage && Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds < 500)
+                                Task.Run(async () =>
                                 {
-                                    VRInputService.RumbleBoth(0f, 320f, strength);
+                                    long startTimestamp = Stopwatch.GetTimestamp();
+                                    float strength = 0.01f;
 
-                                    strength += 0.01f;
-                                    leftHeld = inputService.IsActionHeld(inputService.GripLeftHandle);
-                                    rightHeld = inputService.IsActionHeld(inputService.GripRightHandle);
-                                    inRage = inputService.TryGetHandPositions(App.setting.ActivationRadius, out leftCoords, out rightCoords);
+                                    while (leftHeld && rightHeld && inRange && Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds < 500)
+                                    {
+                                        VRInputService.RumbleBoth(0f, 320f, strength);
 
-                                    await Task.Delay(1);
-                                }
+                                        strength += 0.01f;
+                                        leftHeld = inputService.IsActionHeld(inputService.GripLeftHandle);
+                                        rightHeld = inputService.IsActionHeld(inputService.GripRightHandle);
+                                        inRange = inputService.TryGetHandPositions(App.setting.ActivationRadius, out leftCoords, out rightCoords);
 
-                                if (leftHeld && rightHeld && inRage)
-                                {
-                                    AppUtilities.PlaySound("ready.wav");
-                                    VRInputService.RumbleBoth(0.02f, 320f, 1f);
-                                    EnsureMirrorPipeline();
-                                    IsFraming = true;
-                                }
-                            });
+                                        await Task.Delay(1);
+                                    }
+
+                                    if (leftHeld && rightHeld && inRange)
+                                    {
+                                        AppUtilities.PlaySound("ready.wav");
+                                        VRInputService.RumbleBoth(0.02f, 320f, 1f);
+                                        EnsureMirrorPipeline();
+                                        IsFraming = true;
+                                    }
+                                });
+                            }
                         }
                     }
                 }

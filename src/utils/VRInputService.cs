@@ -235,6 +235,76 @@ namespace ScreenLookup.src.utils
 
             return (rightPos - leftPos).Length() <= activationRadiusCm / 100f;
         }
+
+        public bool IsControllersOrientationValidForFraming()
+        {
+            uint hmdIdx = OpenVR.k_unTrackedDeviceIndex_Hmd;
+            if (LeftControllerIdx == OpenVR.k_unTrackedDeviceIndexInvalid ||
+                RightControllerIdx == OpenVR.k_unTrackedDeviceIndexInvalid ||
+                !poses[hmdIdx].bPoseIsValid ||
+                !poses[LeftControllerIdx].bPoseIsValid ||
+                !poses[RightControllerIdx].bPoseIsValid)
+            {
+                return false;
+            }
+
+            HmdMatrix34_t hmdM = poses[hmdIdx].mDeviceToAbsoluteTracking;
+            Vector3 hmdPos = PosFromMatrix(hmdM);
+            Quaternion hmdRot = RotFromMatrix(hmdM);
+            Vector3 hmdFwd = Vector3.Transform(-Vector3.UnitZ, hmdRot);
+            Vector3 hmdUp = Vector3.Transform(Vector3.UnitY, hmdRot);
+
+            HmdMatrix34_t leftM = poses[LeftControllerIdx].mDeviceToAbsoluteTracking;
+            HmdMatrix34_t rightM = poses[RightControllerIdx].mDeviceToAbsoluteTracking;
+
+            Vector3 leftPos = PosFromMatrix(leftM);
+            Vector3 rightPos = PosFromMatrix(rightM);
+
+            Vector3 leftDir = leftPos - hmdPos;
+            Vector3 rightDir = rightPos - hmdPos;
+
+            //Safety Null-Vector
+            if (leftDir.LengthSquared() < 1e-4f || rightDir.LengthSquared() < 1e-4f)
+                return false;
+
+            leftDir = Vector3.Normalize(leftDir);
+            rightDir = Vector3.Normalize(rightDir);
+
+            // Both controllers in front of HMD within a restricted 20° FOV cone
+            float fovThreshold = MathF.Cos(20f * MathF.PI / 180f);
+            if (Vector3.Dot(leftDir, hmdFwd) < fovThreshold || Vector3.Dot(rightDir, hmdFwd) < fovThreshold)
+                return false;
+
+            // Check up/down vertical distance from HMD
+            float leftUpDist = Vector3.Dot(leftPos - hmdPos, hmdUp);
+            float rightUpDist = Vector3.Dot(rightPos - hmdPos, hmdUp);
+            if (MathF.Abs(leftUpDist - rightUpDist) > 0.05f)
+                return false;
+
+            // Check forward/backward distance from HMD
+            float leftFwdDist = Vector3.Dot(leftPos - hmdPos, hmdFwd);
+            float rightFwdDist = Vector3.Dot(rightPos - hmdPos, hmdFwd);
+            if (MathF.Abs(leftFwdDist - rightFwdDist) > 0.05f)
+                return false;
+
+            // Ensure left controller is to the left of right controller
+            if (leftPos.X >= rightPos.X)
+                return false;
+
+            // Extract orientation vectors (Forward and Up)
+            Vector3 leftFwd = Vector3.Normalize(new Vector3(-leftM.m2, -leftM.m6, -leftM.m10));
+            Vector3 rightFwd = Vector3.Normalize(new Vector3(-rightM.m2, -rightM.m6, -rightM.m10));
+            Vector3 leftUp = Vector3.Normalize(new Vector3(leftM.m1, leftM.m5, leftM.m9));
+            Vector3 rightUp = Vector3.Normalize(new Vector3(rightM.m1, rightM.m5, rightM.m9));
+
+            // Both controllers vertical mirror each other in the same pose
+            float upDot = Vector3.Dot(leftUp, rightUp);
+            float fwdDot = Vector3.Dot(leftFwd, rightFwd);
+            if (upDot < 0.9f || fwdDot < 0.9f)
+                return false;
+
+            return true;
+        }
         #endregion
 
         /// <summary>
